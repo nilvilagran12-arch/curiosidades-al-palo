@@ -29,20 +29,36 @@ def leer_guion():
     archivos = sorted(OUT.glob("guion-*.md"))
     if not archivos:
         raise FileNotFoundError("No hay guiones en output/")
+
     texto = archivos[-1].read_text(encoding="utf-8")
-    match = re.search(
-        r"\*\*ESCENAS:\*\*(.*)",
-        texto,
-        re.S | re.I
-    )
-    if not match:
+    lineas = texto.splitlines()
+
+    inicio_escenas = None
+
+    for i, linea in enumerate(lineas):
+        if "ESCENAS" in linea.upper() and ":" in linea:
+            inicio_escenas = i + 1
+            break
+
+    if inicio_escenas is None:
         raise ValueError("No se encuentra la sección ESCENAS")
-    escenas = re.findall(r".+", match.group(1))
-    escenas = [
-        re.sub(r"^[\s*\-#\d.]+", "", s).strip()
-        for s in escenas
-    ]
-    return [s for s in escenas if len(s) > 5][:6]
+
+    escenas = []
+
+    for linea in lineas[inicio_escenas:]:
+        limpia = linea.strip()
+
+        if limpia.upper().startswith("**DESCRIPCION") or limpia.upper().startswith("**DESCRIPCIÓN"):
+            break
+
+        if "ESCENA " in limpia.upper():
+            escenas.append(limpia)
+
+    if not escenas:
+        raise ValueError("No se encontraron escenas")
+
+    return escenas[:6]
+
 
 def dibujar_personaje(draw, x, y, t):
     balanceo = math.sin(t * 3) * 12
