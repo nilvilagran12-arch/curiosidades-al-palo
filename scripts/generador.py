@@ -1,5 +1,6 @@
 import json
 import os
+import time
 import urllib.request
 import urllib.error
 from datetime import datetime
@@ -7,6 +8,7 @@ from pathlib import Path
 
 API_KEY = os.getenv("GEMINI_API_KEY")
 MODEL = "gemini-3.8-flash"
+MAX_INTENTOS = 5
 
 def generar_guion():
     if not API_KEY:
@@ -33,6 +35,7 @@ def generar_guion():
     ESCENAS:
     DESCRIPCION:
     """
+
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/"
         f"models/{MODEL}:generateContent"
@@ -53,10 +56,32 @@ def generar_guion():
         method="POST"
     )
 
-    with urllib.request.urlopen(request, timeout=60) as response:
-        result = json.loads(response.read().decode("utf-8"))
+    for intento in range(1, MAX_INTENTOS + 1):
+        try:
+            print(f"Intento {intento}/{MAX_INTENTOS} con Gemini...")
 
-    return result["candidates"][0]["content"]["parts"][0]["text"]
+            with urllib.request.urlopen(request, timeout=60) as response:
+                result = json.loads(response.read().decode("utf-8"))
+
+            texto = result["candidates"][0]["content"]["parts"][0]["text"]
+            return texto
+
+        except urllib.error.HTTPError as error:
+            detalle = error.read().decode("utf-8", errors="replace")
+            print(f"Error HTTP {error.code}: {detalle[:500]}")
+
+            if error.code not in (429, 500, 502, 503, 504):
+                raise
+
+        except (urllib.error.URLError, TimeoutError) as error:
+            print(f"Error de conexión: {error}")
+
+        if intento < MAX_INTENTOS:
+            espera = intento * 10
+            print(f"Esperando {espera} segundos antes de reintentar...")
+            time.sleep(espera)
+
+    raise RuntimeError("Gemini no respondió después de 5 intentos.")
 
 if __name__ == "__main__":
     guion = generar_guion()
